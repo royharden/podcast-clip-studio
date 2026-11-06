@@ -32,7 +32,24 @@ interface TranscribeResponse {
 interface JevAnswer {
   key: string;
   batch?: string[];
-  response?: Record<string, any>;
+  response?: Record<string, unknown>;
+}
+
+function objectField(value: unknown, key: string): unknown {
+  if (value !== null && typeof value === "object" && key in value) {
+    return (value as Record<string, unknown>)[key];
+  }
+  return undefined;
+}
+
+function numberField(value: unknown, key: string): number {
+  const found = objectField(value, key);
+  return typeof found === "number" ? found : 0;
+}
+
+function stringField(value: unknown, key: string): string | undefined {
+  const found = objectField(value, key);
+  return typeof found === "string" ? found : undefined;
 }
 
 interface JevScoreResponse {
@@ -168,7 +185,7 @@ export function usePipeline() {
         jevLatency += jevRes.latency_ms ?? 0;
 
         // Flatten per-question Jev answers (keyed `s{idx}__{q}`) into per-segment objects
-        const flat: Record<string, Record<string, any>> = {};
+        const flat: Record<string, Record<string, unknown>> = {};
         for (const ans of jevRes.answers ?? []) {
           if (!ans.response) continue;
           for (const [qk, qv] of Object.entries(ans.response)) {
@@ -184,10 +201,10 @@ export function usePipeline() {
         batch.forEach((seg, j) => {
           const key = `s${j}`;
           const r = flat[key] ?? {};
-          const hook = typeof r.hook?.score === "number" ? r.hook.score : 0;
-          const hookConf = typeof r.hook?.confidence === "number" ? r.hook.confidence : 0;
-          const standaloneP = typeof r.standalone?.noul === "number" ? r.standalone.noul : 0;
-          const riskyP = typeof r.risky?.noul === "number" ? r.risky.noul : 0;
+          const hook = numberField(r.hook, "score");
+          const hookConf = numberField(r.hook, "confidence");
+          const standaloneP = numberField(r.standalone, "noul");
+          const riskyP = numberField(r.risky, "noul");
           scored.push({
             idx: i + j,
             start_s: seg.start,
@@ -198,7 +215,7 @@ export function usePipeline() {
             hook_conf: hookConf,
             standalone: Math.abs(2 * standaloneP - 1),
             risky: riskyP,
-            clip_type: typeof r.clip_type?.choice === "string" ? r.clip_type.choice : "uncertain",
+            clip_type: stringField(r.clip_type, "choice") ?? "uncertain",
           });
         });
 
