@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { supabase, callEdgeFunction } from "@/lib/supabase";
+import { callEdgeFunction, requireSupabase } from "@/lib/supabase";
+import { fieldsFromFlatJev, flattenJevAnswers } from "@/lib/jevFields";
 import { DEMO_SHOW, DEMO_SEGMENTS, DEMO_PEAKS, DEMO_DURATION_S } from "@/lib/demoEpisode";
 import { pickClips } from "@/lib/clips";
 import type { Clip, ClipType, Episode, Step } from "@/types";
@@ -97,13 +98,13 @@ export function usePipeline() {
         }
         const ext = file.name.split(".").pop()?.toLowerCase() ?? "mp3";
         const path = `${crypto.randomUUID()}.${ext}`;
-        const { error: upErr } = await supabase.storage
+        const { error: upErr } = await requireSupabase().storage
           .from("episodes")
           .upload(path, file, { upsert: false });
         if (upErr) throw new Error(`Upload failed: ${upErr.message}`);
         audioPath = path;
 
-        const { data: ep, error: epErr } = await supabase
+        const { data: ep, error: epErr } = await requireSupabase()
           .from("episodes")
           .insert({ title, show_description: showDescription, audio_path: audioPath, status: "transcribing", source: "upload", duration_s: 0 })
           .select()
@@ -167,38 +168,23 @@ export function usePipeline() {
         jevCost += jevRes.cost_usd ?? 0;
         jevLatency += jevRes.latency_ms ?? 0;
 
-        // Flatten per-question Jev answers (keyed `s{idx}__{q}`) into per-segment objects
-        const flat: Record<string, Record<string, any>> = {};
-        for (const ans of jevRes.answers ?? []) {
-          if (!ans.response) continue;
-          for (const [qk, qv] of Object.entries(ans.response)) {
-            const m = qk.match(/^(s\d+)__(\w+)$/);
-            if (m) {
-              const segKey = m[1];
-              flat[segKey] = flat[segKey] ?? {};
-              flat[segKey][m[2]] = qv;
-            }
-          }
-        }
+        const flat = flattenJevAnswers(jevRes.answers ?? []);
 
         batch.forEach((seg, j) => {
           const key = `s${j}`;
           const r = flat[key] ?? {};
-          const hook = typeof r.hook?.score === "number" ? r.hook.score : 0;
-          const hookConf = typeof r.hook?.confidence === "number" ? r.hook.confidence : 0;
-          const standaloneP = typeof r.standalone?.noul === "number" ? r.standalone.noul : 0;
-          const riskyP = typeof r.risky?.noul === "number" ? r.risky.noul : 0;
+          const fields = fieldsFromFlatJev(r);
           scored.push({
             idx: i + j,
             start_s: seg.start,
             end_s: seg.end,
             text: seg.text,
-            jev: r,
-            hook,
-            hook_conf: hookConf,
-            standalone: Math.abs(2 * standaloneP - 1),
-            risky: riskyP,
-            clip_type: typeof r.clip_type?.choice === "string" ? r.clip_type.choice : "uncertain",
+            jev: r as Record<string, unknown>,
+            hook: fields.hook,
+            hook_conf: fields.hook_conf,
+            standalone: fields.standalone,
+            risky: fields.risky,
+            clip_type: fields.clip_type,
           });
         });
 
@@ -289,7 +275,7 @@ export function usePipeline() {
       // --- Persist (insert-only: the browser has no UPDATE on these tables) ---
       let savedEpisode = uploadEpisode;
       if (!savedEpisode) {
-        const { data: ep, error } = await supabase
+        const { data: ep, error } = await requireSupabase()
           .from("episodes")
           .insert({
             title,
@@ -313,23 +299,23 @@ export function usePipeline() {
       }
       const finalEpisodeId = savedEpisode.id;
 
-      const { error: segErr } = await supabase
+      const { error: segErr } = await requireSupabase()
         .from("segments")
         .insert(scored.map((s) => ({ ...s, episode_id: finalEpisodeId })));
       if (segErr) throw new Error(`Could not save segments: ${segErr.message}`);
 
-      const { data: savedClips, error: clipErr } = await supabase
+      const { data: savedClips, error: clipErr } = await requireSupabase()
         .from("clips")
         .insert(clipRows.map((c) => ({ ...c, episode_id: finalEpisodeId })))
         .select();
       if (clipErr) throw new Error(`Could not save clips: ${clipErr.message}`);
 
-      const { error: chapErr } = await supabase
+      const { error: chapErr } = await requireSupabase()
         .from("chapters")
         .insert(chapterRows.map((c) => ({ ...c, episode_id: finalEpisodeId })));
       if (chapErr) throw new Error(`Could not save chapters: ${chapErr.message}`);
 
-      const { data: epFinal } = await supabase
+      const { data: epFinal } = await requireSupabase()
         .from("episodes")
         .select()
         .eq("id", finalEpisodeId)

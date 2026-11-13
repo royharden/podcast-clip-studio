@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pause, Play, Podcast, ArrowLeft } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { requireSupabase } from "@/lib/supabase";
 import { formatTime } from "@/lib/clips";
 import type { Clip, Episode } from "@/types";
 
@@ -20,7 +20,17 @@ export function ClipSharePage({ clipId }: Props) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data: clipRow } = await supabase
+      let db;
+      try {
+        db = requireSupabase();
+      } catch {
+        if (!cancelled) {
+          setNotFound(true);
+          setLoading(false);
+        }
+        return;
+      }
+      const { data: clipRow } = await db
         .from("clips")
         .select("*")
         .eq("id", clipId)
@@ -32,7 +42,7 @@ export function ClipSharePage({ clipId }: Props) {
         return;
       }
       setClip(clipRow as Clip);
-      const { data: epRow } = await supabase
+      const { data: epRow } = await db
         .from("episodes")
         .select("*")
         .eq("id", (clipRow as Clip).episode_id)
@@ -41,7 +51,7 @@ export function ClipSharePage({ clipId }: Props) {
       if (epRow) {
         setEpisode(epRow as Episode);
         if ((epRow as Episode).audio_path) {
-          const { data } = supabase.storage
+          const { data } = db.storage
             .from("episodes")
             .getPublicUrl((epRow as Episode).audio_path!);
           const start = Math.floor((clipRow as Clip).start_s);

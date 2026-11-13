@@ -1,11 +1,23 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const url = import.meta.env.VITE_SUPABASE_URL as string;
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-export const supabase = createClient(url, anonKey, {
-  auth: { persistSession: false },
-});
+export const supabaseConfigured = Boolean(url && anonKey);
+
+let client: SupabaseClient | null = null;
+
+export function requireSupabase(): SupabaseClient {
+  if (!url || !anonKey) {
+    throw new Error(
+      "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY. Episode rows stay in that project; this checkout has no local store.",
+    );
+  }
+  if (!client) {
+    client = createClient(url, anonKey, { auth: { persistSession: false } });
+  }
+  return client;
+}
 
 export const FUNCTIONS_URL = `${url}/functions/v1`;
 
@@ -13,6 +25,11 @@ export async function callEdgeFunction<T>(
   name: "transcribe" | "jev-score" | "writer",
   body: unknown,
 ): Promise<T> {
+  if (!url || !anonKey) {
+    throw new Error(
+      "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before calling an edge function.",
+    );
+  }
   const res = await fetch(`${FUNCTIONS_URL}/${name}`, {
     method: "POST",
     headers: {
@@ -35,6 +52,6 @@ export async function callEdgeFunction<T>(
 }
 
 export async function getPublicAudioUrl(audioPath: string): Promise<string> {
-  const { data } = supabase.storage.from("episodes").getPublicUrl(audioPath);
+  const { data } = requireSupabase().storage.from("episodes").getPublicUrl(audioPath);
   return data.publicUrl;
 }

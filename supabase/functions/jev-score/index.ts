@@ -353,27 +353,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!typesafeKey) {
-      // No key: deterministic mock scoring so the demo still works.
-      const answers = items.map((item) => {
-        const text = item.text.toLowerCase();
-        const filler = /welcome|sponsor|rate us|thanks for listening|find me at|subscribe/.test(text);
-        const story = /mistake|burned|almost died|fired|walk me through|turned it around/.test(text);
-        const stat = /\d+%|\d+ (hours|months|customers|percent)/.test(text);
-        const tip = /advice|my rule|concretely|first|build the/.test(text);
-        const hot = /hot take|overrated|underrated|nobody|never/.test(text);
-        const clip_type = filler ? "filler" : story ? "story" : stat ? "stat" : tip ? "tip" : hot ? "hot_take" : "uncertain";
-        const hook = filler ? 1 : story ? 3.8 : stat ? 3.2 : hot ? 3.4 : tip ? 2.8 : 1.8;
-        return {
-          key: item.key,
-          response: {
-            model: "mock",
-            [`${item.key}__hook`]: { type: "score", score: hook, confidence: 0.6 },
-            [`${item.key}__standalone`]: { type: "noul", noul: filler ? 0.9 : 0.7 },
-            [`${item.key}__clip_type`]: { type: "choice", choice: clip_type, confidence: 0.7 },
-            [`${item.key}__risky`]: { type: "noul", noul: 0.05 },
-          },
-        };
-      });
+      const { mockJevAnswer } = await import("../_shared/mockScore.ts");
+      const answers = items.map((item) => mockJevAnswer(item.key, item.text));
       console.log("[jev-score] mock mode (no TYPESAFE_API_KEY)");
       return json({
         episode_id: episode_id ?? null,
