@@ -79,7 +79,7 @@ export function ClipCard({ clip, index, onPlay, hook, hookConf, standalone, risk
           {copied ? "Copied" : "Copy caption"}
         </button>
         <a
-          href={`#/clip/${clip.id}`}
+          href={shareUrl}
           className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:border-amber-500 hover:text-amber-200"
         >
           <Share2 size={13} />

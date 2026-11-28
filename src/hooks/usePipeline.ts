@@ -33,7 +33,7 @@ interface TranscribeResponse {
 interface JevAnswer {
   key: string;
   batch?: string[];
-  response?: Record<string, any>;
+  response?: Record<string, unknown>;
 }
 
 interface JevScoreResponse {

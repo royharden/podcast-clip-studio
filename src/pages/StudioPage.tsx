@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Coins, Timer, Zap, RefreshCw } from "lucide-react";
+import { ArrowLeft, Coins, Timer, Zap } from "lucide-react";
 import { requireSupabase } from "@/lib/supabase";
 import { WaveformPlayer } from "@/components/WaveformPlayer";
 import { TranscriptView } from "@/components/TranscriptView";
