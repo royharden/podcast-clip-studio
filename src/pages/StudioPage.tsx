@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Coins, Timer, Zap, RefreshCw } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { requireSupabase } from "@/lib/supabase";
 import { WaveformPlayer } from "@/components/WaveformPlayer";
 import { TranscriptView } from "@/components/TranscriptView";
 import { HookHeatmap } from "@/components/HookHeatmap";
@@ -27,7 +27,17 @@ export function StudioPage({ episodeId, onBack }: Props) {
     (async () => {
       setLoading(true);
       setError(null);
-      const { data: ep, error: epErr } = await supabase
+      let db;
+      try {
+        db = requireSupabase();
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : String(err));
+          setLoading(false);
+        }
+        return;
+      }
+      const { data: ep, error: epErr } = await db
         .from("episodes")
         .select("*")
         .eq("id", episodeId)
@@ -40,13 +50,13 @@ export function StudioPage({ episodeId, onBack }: Props) {
       }
       setEpisode(ep as Episode);
       if (ep.audio_path) {
-        const { data } = supabase.storage.from("episodes").getPublicUrl(ep.audio_path);
+        const { data } = db.storage.from("episodes").getPublicUrl(ep.audio_path);
         setAudioUrl(data.publicUrl);
       }
       const [segRes, clipRes, chapRes] = await Promise.all([
-        supabase.from("segments").select("*").eq("episode_id", episodeId).order("idx"),
-        supabase.from("clips").select("*").eq("episode_id", episodeId).order("start_s"),
-        supabase.from("chapters").select("*").eq("episode_id", episodeId).order("start_s"),
+        db.from("segments").select("*").eq("episode_id", episodeId).order("idx"),
+        db.from("clips").select("*").eq("episode_id", episodeId).order("start_s"),
+        db.from("chapters").select("*").eq("episode_id", episodeId).order("start_s"),
       ]);
       if (cancelled) return;
       setSegments((segRes.data as Segment[]) ?? []);
